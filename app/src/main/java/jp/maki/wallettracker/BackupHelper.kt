@@ -29,6 +29,9 @@ fun transactionsToJson(transactions: List<Transaction>): String {
         obj.put("amount", tx.amount)
         obj.put("memo", tx.memo)
         obj.put("createdAt", tx.createdAt)
+        if (!tx.externalId.isNullOrBlank()) {
+            obj.put("externalId", tx.externalId)
+        }
         array.put(obj)
     }
     return array.toString(2) // インデント付きで読みやすく
@@ -51,7 +54,8 @@ fun jsonToTransactions(json: String): List<Transaction>? {
                     type = obj.getString("type"),
                     amount = obj.getInt("amount"),
                     memo = obj.optString("memo", ""),
-                    createdAt = obj.getLong("createdAt")
+                    createdAt = obj.getLong("createdAt"),
+                    externalId = obj.optString("externalId", "").takeIf { it.isNotBlank() }
                 )
             )
         }

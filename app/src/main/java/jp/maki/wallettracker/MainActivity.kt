@@ -92,6 +92,8 @@ class WalletViewModel(private val dao: TransactionDao) : ViewModel() {
 
     suspend fun insert(transaction: Transaction) = dao.insert(transaction)
 
+    suspend fun insertIgnore(transaction: Transaction) = dao.insertIgnore(transaction)
+
     suspend fun deleteAll() = dao.deleteAll()
 }
 
@@ -107,6 +109,8 @@ class WalletViewModelFactory(private val dao: TransactionDao) : ViewModelProvide
 
 // --- UI Components ---
 class MainActivity : ComponentActivity() {
+    private val pendingDeepLinkUri = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -126,6 +130,8 @@ class MainActivity : ComponentActivity() {
             window.statusBarColor = android.graphics.Color.parseColor("#005292")
         }
 
+        consumeDeepLinkFromIntent(intent)
+
         val dao = AppDatabase.getDatabase(this).transactionDao()
 
         setContent {
@@ -137,10 +143,27 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    WalletApp(dao)
+                    WalletApp(
+                        dao = dao,
+                        deepLinkUri = pendingDeepLinkUri.value,
+                        onDeepLinkConsumed = { pendingDeepLinkUri.value = null }
+                    )
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeDeepLinkFromIntent(intent)
+    }
+
+    private fun consumeDeepLinkFromIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val dataString = intent.dataString ?: return
+        pendingDeepLinkUri.value = dataString
+        intent.data = null
     }
 }
 
@@ -154,7 +177,11 @@ suspend fun TransactionDao.getAllOnce(): List<Transaction> {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WalletApp(dao: TransactionDao) {
+fun WalletApp(
+    dao: TransactionDao,
+    deepLinkUri: String? = null,
+    onDeepLinkConsumed: () -> Unit = {}
+) {
     val viewModel: WalletViewModel = viewModel(factory = WalletViewModelFactory(dao))
     val balance by viewModel.balance.collectAsState(initial = 0)
     val transactions by viewModel.recentTransactions.collectAsState(initial = emptyList())
@@ -192,6 +219,31 @@ fun WalletApp(dao: TransactionDao) {
         val update = AppUpdater.checkForUpdate(BuildConfig.VERSION_NAME)
         if (update != null) {
             availableUpdate = update
+        }
+    }
+
+    // 外部アプリからのディープリンク処理（例: maki-wallet://add?amount=-648&memo=はちみつ&id=...）
+    LaunchedEffect(deepLinkUri) {
+        val uriString = deepLinkUri ?: return@LaunchedEffect
+        onDeepLinkConsumed()
+        selectedTab = 0
+        showSheet = false
+        editingTransaction = null
+
+        val request = parseWalletDeepLink(uriString)
+        if (request == null) {
+            if (Uri.parse(uriString).host.equals("add", ignoreCase = true)) {
+                Toast.makeText(context, "金額が正しくないため記録できませんでした", Toast.LENGTH_SHORT).show()
+            }
+            return@LaunchedEffect
+        }
+
+        val insertedId = withContext(Dispatchers.IO) {
+            dao.insertIgnore(request.toTransaction())
+        }
+        if (insertedId > 0L) {
+            scrollTargetId = insertedId
+            Toast.makeText(context, "記録しました", Toast.LENGTH_SHORT).show()
         }
     }
 

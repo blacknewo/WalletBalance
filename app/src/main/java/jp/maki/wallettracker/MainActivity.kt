@@ -238,12 +238,15 @@ fun WalletApp(
             return@LaunchedEffect
         }
 
-        val insertedId = withContext(Dispatchers.IO) {
-            dao.insertIgnore(request.toTransaction())
+        val (insertedId, newBalance) = withContext(Dispatchers.IO) {
+            val id = dao.insertIgnore(request.toTransaction())
+            val balanceAfter = if (id > 0L) dao.getBalanceOnce() else 0
+            id to balanceAfter
         }
         if (insertedId > 0L) {
             scrollTargetId = insertedId
-            Toast.makeText(context, "記録しました", Toast.LENGTH_SHORT).show()
+            val formattedBalance = NumberFormat.getNumberInstance(Locale.JAPAN).format(newBalance)
+            Toast.makeText(context, "記録しました（残高 ${formattedBalance}円）", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -380,17 +383,18 @@ fun WalletApp(
 
                 if (selectedTab == 0) {
                     // --- メイン画面 ---
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "現在残高",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.Gray
-                        )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "現在残高",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.Gray
+                            )
                         Text(
                             text = formatCurrency(balance ?: 0),
                             style = MaterialTheme.typography.displayLarge.copy(
@@ -461,6 +465,21 @@ fun WalletApp(
                                 })
                             }
                         }
+                        }
+
+                        // 画面右上隅に Muse（親指太郎）連携目印アイコン
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(id = R.drawable.ic_muse),
+                            contentDescription = "太郎から記録できます",
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 12.dp, end = 16.dp)
+                                .size(24.dp)
+                                .alpha(0.75f)
+                                .clickable {
+                                    Toast.makeText(context, "太郎から記録できます", Toast.LENGTH_SHORT).show()
+                                }
+                        )
                     }
                 } else {
                     // --- 月別履歴・集計画面 ---

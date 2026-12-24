@@ -46,6 +46,9 @@ interface TransactionDao {
 
     @Query("SELECT SUM(CASE WHEN type = 'income' THEN amount ELSE -amount END) FROM transactions")
     fun getBalanceFlow(): Flow<Int?>
+
+    @Query("SELECT COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE -amount END), 0) FROM transactions")
+    suspend fun getBalanceOnce(): Int
 }
 
 // --- Database ---

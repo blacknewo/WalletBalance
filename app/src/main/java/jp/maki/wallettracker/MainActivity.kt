@@ -193,12 +193,10 @@ fun WalletApp(
     val context = LocalContext.current
 
     LaunchedEffect(transactions, scrollTargetId) {
-        val targetId = scrollTargetId
-        if (targetId != null) {
-            val index = transactions.indexOfFirst { it.id == targetId }
-            if (index >= 0 && !listState.isScrollInProgress) {
-                listState.animateScrollToItem(index)
-            }
+        val targetId = scrollTargetId ?: return@LaunchedEffect
+        val index = transactions.indexOfFirst { it.id == targetId }
+        if (index >= 0) {
+            listState.animateScrollToItem(index)
             scrollTargetId = null
         }
     }
